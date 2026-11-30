@@ -4,28 +4,25 @@ include 'config.php';
 
 session_start();
 
-$user_id = $_SESSION['user_id'];
-
-if(!isset($user_id)){
-   header('location:login.php');
-}
+$user_id = require_login('user_id');
 
 if(isset($_POST['update_cart'])){
-   $cart_id = $_POST['cart_id'];
-   $cart_quantity = $_POST['cart_quantity'];
-   mysqli_query($conn, "UPDATE `cart` SET quantity = '$cart_quantity' WHERE id = '$cart_id'") or die('query failed');
+   $cart_id = (int)input($_POST, 'cart_id');
+   $cart_quantity = max(1, (int)input($_POST, 'cart_quantity', 1));
+   db_query($conn, "UPDATE `cart` SET quantity = ? WHERE id = ? AND user_id = ?", [$cart_quantity, $cart_id, $user_id]);
    $message[] = 'cart quantity updated!';
 }
 
 if(isset($_GET['delete'])){
-   $delete_id = $_GET['delete'];
-   mysqli_query($conn, "DELETE FROM `cart` WHERE id = '$delete_id'") or die('query failed');
+   db_query($conn, "DELETE FROM `cart` WHERE id = ? AND user_id = ?", [(int)input($_GET, 'delete'), $user_id]);
    header('location:cart.php');
+   exit;
 }
 
 if(isset($_GET['delete_all'])){
-   mysqli_query($conn, "DELETE FROM `cart` WHERE user_id = '$user_id'") or die('query failed');
+   db_query($conn, "DELETE FROM `cart` WHERE user_id = ?", [$user_id]);
    header('location:cart.php');
+   exit;
 }
 
 ?>
@@ -69,13 +66,13 @@ if(isset($_GET['delete_all'])){
             while($fetch_cart = mysqli_fetch_assoc($select_cart)){   
       ?>
       <div class="box">
-         <a href="cart.php?delete=<?php echo $fetch_cart['id']; ?>" class="fas fa-times" onclick="return confirm('delete this from cart?');"></a>
-         <img src="uploaded_img/<?php echo $fetch_cart['image']; ?>" alt="">
-         <div class="name"><?php echo $fetch_cart['name']; ?></div>
-         <div class="price">Rs.<?php echo $fetch_cart['price']; ?>/-</div>
+         <a href="cart.php?delete=<?php echo e($fetch_cart['id']); ?>" class="fas fa-times" onclick="return confirm('delete this from cart?');"></a>
+         <img src="uploaded_img/<?php echo e($fetch_cart['image']); ?>" alt="">
+         <div class="name"><?php echo e($fetch_cart['name']); ?></div>
+         <div class="price">Rs.<?php echo e($fetch_cart['price']); ?>/-</div>
          <form action="" method="post">
-            <input type="hidden" name="cart_id" value="<?php echo $fetch_cart['id']; ?>">
-            <input type="number" min="1" name="cart_quantity" value="<?php echo $fetch_cart['quantity']; ?>">
+            <input type="hidden" name="cart_id" value="<?php echo e($fetch_cart['id']); ?>">
+            <input type="number" min="1" name="cart_quantity" value="<?php echo e($fetch_cart['quantity']); ?>">
             <input type="submit" name="update_cart" value="update" class="option-btn">
          </form>
          <div class="sub-total"> sub total : <span>Rs.<?php echo $sub_total = ($fetch_cart['quantity'] * $fetch_cart['price']); ?>/-</span> </div>
@@ -122,4 +119,4 @@ if(isset($_GET['delete_all'])){
 </html>
 
 </body>
-</html>
+</html>

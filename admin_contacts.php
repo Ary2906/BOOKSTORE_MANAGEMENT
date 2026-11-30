@@ -4,16 +4,12 @@ include 'config.php';
 
 session_start();
 
-$admin_id = $_SESSION['admin_id'];
-
-if(!isset($admin_id)){
-   header('location:login.php');
-};
+$admin_id = require_login('admin_id');
 
 if(isset($_GET['delete'])){
-   $delete_id = $_GET['delete'];
-   mysqli_query($conn, "DELETE FROM `message` WHERE id = '$delete_id'") or die('query failed');
+   db_query($conn, "DELETE FROM `message` WHERE id = ?", [(int)input($_GET, 'delete')]);
    header('location:admin_contacts.php');
+   exit;
 }
 
 ?>
@@ -49,12 +45,12 @@ if(isset($_GET['delete'])){
       
    ?>
    <div class="box">
-      <p> user id : <span><?php echo $fetch_message['user_id']; ?></span> </p>
-      <p> name : <span><?php echo $fetch_message['name']; ?></span> </p>
-      <p> number : <span><?php echo $fetch_message['number']; ?></span> </p>
-      <p> email : <span><?php echo $fetch_message['email']; ?></span> </p>
-      <p> message : <span><?php echo $fetch_message['message']; ?></span> </p>
-      <a href="admin_contacts.php?delete=<?php echo $fetch_message['id']; ?>" onclick="return confirm('delete this message?');" class="delete-btn">delete message</a>
+      <p> user id : <span><?php echo e($fetch_message['user_id']); ?></span> </p>
+      <p> name : <span><?php echo e($fetch_message['name']); ?></span> </p>
+      <p> number : <span><?php echo e($fetch_message['number']); ?></span> </p>
+      <p> email : <span><?php echo e($fetch_message['email']); ?></span> </p>
+      <p> message : <span><?php echo e($fetch_message['message']); ?></span> </p>
+      <a href="admin_contacts.php?delete=<?php echo e($fetch_message['id']); ?>" onclick="return confirm('delete this message?');" class="delete-btn">delete message</a>
    </div>
    <?php
       };
@@ -78,4 +74,4 @@ if(isset($_GET['delete'])){
 <script src="js/admin_script.js"></script>
 
 </body>
-</html>
+</html>

@@ -4,11 +4,7 @@ include 'config.php';
 
 session_start();
 
-$admin_id = $_SESSION['admin_id'];
-
-if(!isset($admin_id)){
-   header('location:login.php');
-}
+$admin_id = require_login('admin_id');
 
 ?>
 
@@ -141,4 +137,4 @@ if(!isset($admin_id)){
 <script src="js/admin_script.js"></script>
 
 </body>
-</html>
+</html>

@@ -1,0 +1,6 @@
+.git
+*.md
+*.sql
+.env*
+docker/
+!docker/apache.conf
