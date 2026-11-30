@@ -82,7 +82,10 @@ CREATE TABLE `products` (
   `name` varchar(100) NOT NULL,
   `price` int(100) NOT NULL,
   `category` varchar(100) DEFAULT 'Fantasy & Adventure',
-  `image` varchar(100) NOT NULL
+  `image` varchar(100) NOT NULL,
+  `discount` int(100) NOT NULL DEFAULT 0,
+  `description` text DEFAULT NULL,
+  `stock` int(100) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- --------------------------------------------------------
@@ -166,6 +169,24 @@ ALTER TABLE `products`
 --
 ALTER TABLE `users`
   MODIFY `id` int(100) NOT NULL AUTO_INCREMENT;
+CREATE TABLE IF NOT EXISTS `wishlist` (
+  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `user_id` int NOT NULL,
+  `product_id` int NOT NULL,
+  `product_name` varchar(100) NOT NULL,
+  `price` int NOT NULL,
+  `discount` int NOT NULL DEFAULT 0,
+  `image` varchar(100) NOT NULL,
+  `category` varchar(100) DEFAULT NULL,
+  `added_date` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `sessions` (
+  `id` varchar(128) NOT NULL PRIMARY KEY,
+  `data` mediumtext NOT NULL,
+  `expires_at` int unsigned NOT NULL,
+  KEY `expires_at` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

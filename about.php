@@ -4,11 +4,7 @@ include 'config.php';
 
 session_start();
 
-$user_id = $_SESSION['user_id'];
-
-if(!isset($user_id)){
-   header('location:login.php');
-}
+$user_id = require_login('user_id');
 
 ?>
 
@@ -279,4 +275,4 @@ if(!isset($user_id)){
 <script src="js/script.js"></script>
 
 </body>
-</html>
+</html>

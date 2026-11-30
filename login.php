@@ -5,34 +5,38 @@ session_start();
 
 if(isset($_POST['submit'])){
 
-   $email = mysqli_real_escape_string($conn, $_POST['email']);
-   $pass = mysqli_real_escape_string($conn, md5($_POST['password']));
+   $email = input($_POST, 'email');
+   $password = input($_POST, 'password');
+   $login_row = null;
 
-   $select_users = mysqli_query($conn, "SELECT * FROM `users` WHERE email = '$email' AND password = '$pass'") or die('query failed');
+   $result = db_query($conn, "SELECT * FROM `users` WHERE email = ?", [$email]);
+   while($row = mysqli_fetch_assoc($result)){
+      $stored = $row['password'];
+      $is_old_md5 = (bool)preg_match('/^[a-f0-9]{32}$/', $stored);
+      $matches = $is_old_md5 ? hash_equals($stored, md5($password)) : password_verify($password, $stored);
 
-   if(mysqli_num_rows($select_users) > 0){
-
-      $row = mysqli_fetch_assoc($select_users);
-
-      if($row['user_type'] == 'admin'){
-
-         $_SESSION['admin_name'] = $row['name'];
-         $_SESSION['admin_email'] = $row['email'];
-         $_SESSION['admin_id'] = $row['id'];
-         header('location:admin_page.php');
-
-      }elseif($row['user_type'] == 'user'){
-
-         $_SESSION['user_name'] = $row['name'];
-         $_SESSION['user_email'] = $row['email'];
-         $_SESSION['user_id'] = $row['id'];
-         header('location:home.php');
-
+      if($matches){
+         // Upgrade old MD5 passwords the first time the user logs in.
+         if($is_old_md5 || password_needs_rehash($stored, PASSWORD_DEFAULT)){
+            db_query($conn, "UPDATE `users` SET password = ? WHERE id = ?", [password_hash($password, PASSWORD_DEFAULT), $row['id']]);
+         }
+         $login_row = $row;
+         break;
       }
-
-   }else{
-      $message[] = 'incorrect email or password!';
    }
+
+   if($login_row && in_array($login_row['user_type'], ['admin', 'user'], true)){
+      session_regenerate_id(true);
+      $_SESSION = [];
+      $role = $login_row['user_type'];
+      $_SESSION[$role.'_name'] = $login_row['name'];
+      $_SESSION[$role.'_email'] = $login_row['email'];
+      $_SESSION[$role.'_id'] = $login_row['id'];
+      header('location:'.($role === 'admin' ? 'admin_page.php' : 'home.php'));
+      exit;
+   }
+
+   $message[] = 'incorrect email or password!';
 
 }
 
@@ -81,4 +85,4 @@ if(isset($message)){
 </div>
 
 </body>
-</html>
+</html>

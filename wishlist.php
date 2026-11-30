@@ -4,33 +4,18 @@ include 'config.php';
 
 session_start();
 
-$user_id = $_SESSION['user_id'];
-
-if(!isset($user_id)){
-   header('location:login.php');
-}
+$user_id = require_login('user_id');
 
 if(isset($_GET['delete'])){
-   $delete_id = $_GET['delete'];
-   mysqli_query($conn, "DELETE FROM `wishlist` WHERE id = '$delete_id' AND user_id = '$user_id'") or die('query failed');
+   db_query($conn, "DELETE FROM `wishlist` WHERE id = ? AND user_id = ?", [(int)input($_GET, 'delete'), $user_id]);
    header('location:wishlist.php');
+   exit;
 }
 
 if(isset($_GET['add_to_cart'])){
-   $product_id = $_GET['add_to_cart'];
-   $wishlist_product = mysqli_query($conn, "SELECT * FROM `wishlist` WHERE id = '$product_id' AND user_id = '$user_id'") or die('query failed');
-   
-   if(mysqli_num_rows($wishlist_product) > 0){
-      $fetch_product = mysqli_fetch_assoc($wishlist_product);
-      
-      $check_cart = mysqli_query($conn, "SELECT * FROM `cart` WHERE name = '{$fetch_product['product_name']}' AND user_id = '$user_id'");
-      
-      if(mysqli_num_rows($check_cart) > 0){
-         $message[] = 'Product already in cart!';
-      } else {
-         mysqli_query($conn, "INSERT INTO `cart`(user_id, name, price, quantity, image) VALUES('$user_id', '{$fetch_product['product_name']}', '{$fetch_product['price']}', 1, '{$fetch_product['image']}')") or die('query failed');
-         $message[] = 'Product added to cart!';
-      }
+   $item = mysqli_fetch_assoc(db_query($conn, "SELECT * FROM `wishlist` WHERE id = ? AND user_id = ?", [(int)input($_GET, 'add_to_cart'), $user_id]));
+   if($item){
+      $message[] = add_product_to_cart($conn, $user_id, $item['product_name'], 1);
    }
 }
 
@@ -262,28 +247,28 @@ if(isset($message)){
       <div class="wishlist-item">
          <div class="wishlist-image">
             <?php if(!empty($fetch_wishlist['image'])): ?>
-               <img src="uploaded_img/<?php echo $fetch_wishlist['image']; ?>" alt="<?php echo $fetch_wishlist['product_name']; ?>">
+               <img src="uploaded_img/<?php echo e($fetch_wishlist['image']); ?>" alt="<?php echo e($fetch_wishlist['product_name']); ?>">
             <?php else: ?>
                <i class="fas fa-book-open" style="font-size: 3rem; color: #059669;"></i>
             <?php endif; ?>
          </div>
          <div class="wishlist-details">
-            <div class="wishlist-name"><?php echo $fetch_wishlist['product_name']; ?></div>
-            <div class="wishlist-category"><?php echo $fetch_wishlist['category']; ?></div>
+            <div class="wishlist-name"><?php echo e($fetch_wishlist['product_name']); ?></div>
+            <div class="wishlist-category"><?php echo e($fetch_wishlist['category']); ?></div>
             
             <?php if(!empty($fetch_wishlist['discount']) && $fetch_wishlist['discount'] > 0): ?>
                <div class="wishlist-discount">
-                  <i class="fas fa-tag"></i> Discount: <?php echo $fetch_wishlist['discount']; ?>%
+                  <i class="fas fa-tag"></i> Discount: <?php echo e($fetch_wishlist['discount']); ?>%
                </div>
             <?php endif; ?>
             
-            <div class="wishlist-price">Rs. <?php echo $fetch_wishlist['price']; ?>/-</div>
+            <div class="wishlist-price">Rs. <?php echo e($fetch_wishlist['price']); ?>/-</div>
             
             <div class="wishlist-buttons">
-               <a href="wishlist.php?add_to_cart=<?php echo $fetch_wishlist['id']; ?>" class="add-to-cart-btn">
+               <a href="wishlist.php?add_to_cart=<?php echo e($fetch_wishlist['id']); ?>" class="add-to-cart-btn">
                   <i class="fas fa-shopping-cart"></i> Cart
                </a>
-               <a href="wishlist.php?delete=<?php echo $fetch_wishlist['id']; ?>" class="remove-btn" onclick="return confirm('Remove from wishlist?');">
+               <a href="wishlist.php?delete=<?php echo e($fetch_wishlist['id']); ?>" class="remove-btn" onclick="return confirm('Remove from wishlist?');">
                   <i class="fas fa-trash"></i> Remove
                </a>
             </div>

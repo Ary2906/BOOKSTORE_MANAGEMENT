@@ -4,104 +4,78 @@ include 'config.php';
 
 session_start();
 
-$admin_id = $_SESSION['admin_id'];
-
-if(!isset($admin_id)){
-   header('location:login.php');
-};
+$admin_id = require_login('admin_id');
 
 if(isset($_POST['add_product'])){
 
-   $name = mysqli_real_escape_string($conn, $_POST['name']);
-   $price = $_POST['price'];
-   $discount = isset($_POST['discount']) ? $_POST['discount'] : 0;
-   $stock = isset($_POST['stock']) ? $_POST['stock'] : 0;
-   $category = mysqli_real_escape_string($conn, $_POST['category']);
-   $description = mysqli_real_escape_string($conn, $_POST['description']);
-   $image = $_FILES['image']['name'];
-   $image_size = $_FILES['image']['size'];
-   $image_tmp_name = $_FILES['image']['tmp_name'];
-   $image_folder = 'uploaded_img/'.$image;
+   $name = input($_POST, 'name');
+   $price = max(0, (int)input($_POST, 'price'));
+   $discount = min(50, max(0, (int)input($_POST, 'discount')));
+   $stock = max(0, (int)input($_POST, 'stock'));
+   $category = input($_POST, 'category');
+   $description = input($_POST, 'description');
 
-   $select_product_name = mysqli_query($conn, "SELECT name FROM `products` WHERE name = '$name'") or die('query failed');
+   $existing = db_query($conn, "SELECT id FROM `products` WHERE name = ?", [$name]);
 
-   if(mysqli_num_rows($select_product_name) > 0){
+   if(mysqli_num_rows($existing) > 0){
       $message[] = 'product name already added';
    }else{
-      // Check if stock column exists
-      $check_stock_col = mysqli_query($conn, "SHOW COLUMNS FROM `products` LIKE 'stock'");
-      if(mysqli_num_rows($check_stock_col) > 0) {
-         $add_product_query = mysqli_query($conn, "INSERT INTO `products`(name, price, discount, category, image, description, stock) VALUES('$name', '$price', '$discount', '$category', '$image', '$description', '$stock')") or die('query failed');
-      } else {
-         $add_product_query = mysqli_query($conn, "INSERT INTO `products`(name, price, discount, category, image, description) VALUES('$name', '$price', '$discount', '$category', '$image', '$description')") or die('query failed');
-         $message[] = '⚠️ Stock feature not yet enabled. Please run setup_stock.php!';
-      }
-
-      if($add_product_query){
-         if($image_size > 2000000){
-            $message[] = 'image size is too large';
-         }else{
-            move_uploaded_file($image_tmp_name, $image_folder);
-            $message[] = 'product added successfully!';
-         }
+      [$image, $upload_error] = save_product_image($_FILES['image'] ?? []);
+      if($upload_error){
+         $message[] = $upload_error;
       }else{
-         $message[] = 'product could not be added!';
+         db_query($conn, "INSERT INTO `products`(name, price, discount, category, image, description, stock) VALUES(?, ?, ?, ?, ?, ?, ?)",
+            [$name, $price, $discount, $category, $image, $description, $stock]);
+         $message[] = 'product added successfully!';
       }
    }
 }
 
 if(isset($_GET['delete'])){
-   $delete_id = $_GET['delete'];
-   $delete_image_query = mysqli_query($conn, "SELECT image FROM `products` WHERE id = '$delete_id'") or die('query failed');
-   $fetch_delete_image = mysqli_fetch_assoc($delete_image_query);
-   unlink('uploaded_img/'.$fetch_delete_image['image']);
-   mysqli_query($conn, "DELETE FROM `products` WHERE id = '$delete_id'") or die('query failed');
+   $delete_id = (int)input($_GET, 'delete');
+   $product = mysqli_fetch_assoc(db_query($conn, "SELECT image FROM `products` WHERE id = ?", [$delete_id]));
+   if($product){
+      db_query($conn, "DELETE FROM `products` WHERE id = ?", [$delete_id]);
+      delete_product_image($product['image']);
+   }
    header('location:admin_products.php');
+   exit;
 }
 
 if(isset($_POST['update_product'])){
 
-   $update_p_id = $_POST['update_p_id'];
-   $update_name = mysqli_real_escape_string($conn, $_POST['update_name']);
-   $update_price = $_POST['update_price'];
-   $update_discount = isset($_POST['update_discount']) ? $_POST['update_discount'] : 0;
-   $update_stock = isset($_POST['update_stock']) ? $_POST['update_stock'] : 0;
-   $update_description = mysqli_real_escape_string($conn, $_POST['update_description']);
+   $update_id = (int)input($_POST, 'update_p_id');
+   $product = mysqli_fetch_assoc(db_query($conn, "SELECT image FROM `products` WHERE id = ?", [$update_id]));
 
-   // Check if stock column exists before updating it
-   $check_stock_col = mysqli_query($conn, "SHOW COLUMNS FROM `products` LIKE 'stock'");
-   if(mysqli_num_rows($check_stock_col) > 0) {
-      $update_query = "UPDATE `products` SET name = '$update_name', price = '$update_price', discount = '$update_discount', description = '$update_description', stock = '$update_stock' WHERE id = '$update_p_id'";
-   } else {
-      $update_query = "UPDATE `products` SET name = '$update_name', price = '$update_price', discount = '$update_discount', description = '$update_description' WHERE id = '$update_p_id'";
-      $message[] = '⚠️ Warning: Stock column not yet created. Please run setup_stock.php first!';
-   }
-   
-   $result = mysqli_query($conn, $update_query);
-   if($result) {
-      $message[] = 'product updated successfully!';
-   } else {
-      $message[] = 'Error updating product: ' . mysqli_error($conn);
-   }
+   if($product){
+      db_query($conn, "UPDATE `products` SET name = ?, price = ?, discount = ?, description = ?, stock = ? WHERE id = ?", [
+         input($_POST, 'update_name'),
+         max(0, (int)input($_POST, 'update_price')),
+         min(50, max(0, (int)input($_POST, 'update_discount'))),
+         input($_POST, 'update_description'),
+         max(0, (int)input($_POST, 'update_stock')),
+         $update_id,
+      ]);
+      $_SESSION['flash'] = 'product updated successfully!';
 
-   $update_image = $_FILES['update_image']['name'];
-   $update_image_tmp_name = $_FILES['update_image']['tmp_name'];
-   $update_image_size = $_FILES['update_image']['size'];
-   $update_folder = 'uploaded_img/'.$update_image;
-   $update_old_image = $_POST['update_old_image'];
-
-   if(!empty($update_image)){
-      if($update_image_size > 2000000){
-         $message[] = 'image file size is too large';
-      }else{
-         mysqli_query($conn, "UPDATE `products` SET image = '$update_image' WHERE id = '$update_p_id'") or die('query failed');
-         move_uploaded_file($update_image_tmp_name, $update_folder);
-         unlink('uploaded_img/'.$update_old_image);
+      if(!empty($_FILES['update_image']['name'])){
+         [$image, $upload_error] = save_product_image($_FILES['update_image']);
+         if($upload_error){
+            $_SESSION['flash'] = $upload_error;
+         }else{
+            db_query($conn, "UPDATE `products` SET image = ? WHERE id = ?", [$image, $update_id]);
+            delete_product_image($product['image']);
+         }
       }
    }
 
    header('location:admin_products.php');
+   exit;
+}
 
+if(isset($_SESSION['flash'])){
+   $message[] = $_SESSION['flash'];
+   unset($_SESSION['flash']);
 }
 
 ?>
@@ -171,17 +145,17 @@ if(isset($_POST['update_product'])){
             while($fetch_products = mysqli_fetch_assoc($select_products)){
       ?>
       <div class="box">
-         <img src="uploaded_img/<?php echo $fetch_products['image']; ?>" alt="">
-         <div class="name"><?php echo $fetch_products['name']; ?></div>
-         <div class="category"><?php echo $fetch_products['category']; ?></div>
+         <img src="uploaded_img/<?php echo e($fetch_products['image']); ?>" alt="">
+         <div class="name"><?php echo e($fetch_products['name']); ?></div>
+         <div class="category"><?php echo e($fetch_products['category']); ?></div>
          <div class="description" style="font-size: 0.9rem; color: #666; margin: 0.5rem 0; max-height: 4.5rem; overflow: hidden; text-overflow: ellipsis;"><?php echo htmlspecialchars(substr($fetch_products['description'], 0, 150)); ?></div>
-         <div class="price">Rs. <?php echo $fetch_products['price']; ?>/-</div>
+         <div class="price">Rs. <?php echo e($fetch_products['price']); ?>/-</div>
          <?php if(!empty($fetch_products['discount']) && $fetch_products['discount'] > 0): ?>
-         <div style="font-size: 0.9rem; color: #dc2626; font-weight: 600;"><i class="fas fa-tag"></i> Discount: <?php echo $fetch_products['discount']; ?>%</div>
+         <div style="font-size: 0.9rem; color: #dc2626; font-weight: 600;"><i class="fas fa-tag"></i> Discount: <?php echo e($fetch_products['discount']); ?>%</div>
          <?php endif; ?>
          <div class="stock" style="font-size: 1rem; font-weight: 600; color: #059669; margin: 0.5rem 0;"><i class="fas fa-cube"></i> Stock: <?php echo isset($fetch_products['stock']) ? $fetch_products['stock'] : 0; ?></div>
-         <a href="admin_products.php?update=<?php echo $fetch_products['id']; ?>" class="option-btn">update</a>
-         <a href="admin_products.php?delete=<?php echo $fetch_products['id']; ?>" class="delete-btn" onclick="return confirm('delete this product?');">delete</a>
+         <a href="admin_products.php?update=<?php echo e($fetch_products['id']); ?>" class="option-btn">update</a>
+         <a href="admin_products.php?delete=<?php echo e($fetch_products['id']); ?>" class="delete-btn" onclick="return confirm('delete this product?');">delete</a>
       </div>
       <?php
          }
@@ -197,17 +171,15 @@ if(isset($_POST['update_product'])){
 
    <?php
       if(isset($_GET['update'])){
-         $update_id = $_GET['update'];
-         $update_query = mysqli_query($conn, "SELECT * FROM `products` WHERE id = '$update_id'") or die('query failed');
+         $update_query = db_query($conn, "SELECT * FROM `products` WHERE id = ?", [(int)input($_GET, 'update')]);
          if(mysqli_num_rows($update_query) > 0){
             while($fetch_update = mysqli_fetch_assoc($update_query)){
    ?>
    <form action="" method="post" enctype="multipart/form-data">
-      <input type="hidden" name="update_p_id" value="<?php echo $fetch_update['id']; ?>">
-      <input type="hidden" name="update_old_image" value="<?php echo $fetch_update['image']; ?>">
-      <img src="uploaded_img/<?php echo $fetch_update['image']; ?>" alt="">
-      <input type="text" name="update_name" value="<?php echo $fetch_update['name']; ?>" class="box" required placeholder="enter product name">
-      <input type="number" name="update_price" value="<?php echo $fetch_update['price']; ?>" min="0" class="box" required placeholder="enter product price">
+      <input type="hidden" name="update_p_id" value="<?php echo e($fetch_update['id']); ?>">
+      <img src="uploaded_img/<?php echo e($fetch_update['image']); ?>" alt="">
+      <input type="text" name="update_name" value="<?php echo e($fetch_update['name']); ?>" class="box" required placeholder="enter product name">
+      <input type="number" name="update_price" value="<?php echo e($fetch_update['price']); ?>" min="0" class="box" required placeholder="enter product price">
       <input type="number" name="update_discount" value="<?php echo isset($fetch_update['discount']) ? $fetch_update['discount'] : 0; ?>" min="0" max="50" class="box" placeholder="enter discount percentage (0-50%)">
       <textarea name="update_description" class="box" rows="4" required placeholder="enter product description"><?php echo htmlspecialchars($fetch_update['description']); ?></textarea>
       <input type="number" name="update_stock" value="<?php echo isset($fetch_update['stock']) ? $fetch_update['stock'] : 0; ?>" min="0" class="box" required placeholder="enter product stock">
@@ -235,4 +207,4 @@ if(isset($_POST['update_product'])){
 <script src="js/admin_script.js"></script>
 
 </body>
-</html>
+</html>

@@ -4,75 +4,44 @@ include 'config.php';
 
 session_start();
 
-$user_id = $_SESSION['user_id'];
-
-if(!isset($user_id)){
-   header('location:login.php');
-}
+$user_id = require_login('user_id');
 
 if(isset($_POST['add_to_cart'])){
-
-   $product_name = $_POST['product_name'];
-   $product_price = $_POST['product_price'];
-   $product_image = $_POST['product_image'];
-   $product_quantity = $_POST['product_quantity'];
-
-   $check_cart_numbers = mysqli_query($conn, "SELECT * FROM `cart` WHERE name = '$product_name' AND user_id = '$user_id'") or die('query failed');
-
-   if(mysqli_num_rows($check_cart_numbers) > 0){
-      $message[] = 'already added to cart!';
-   }else{
-      mysqli_query($conn, "INSERT INTO `cart`(user_id, name, price, quantity, image) VALUES('$user_id', '$product_name', '$product_price', '$product_quantity', '$product_image')") or die('query failed');
-      $message[] = 'product added to cart!';
-   }
-
+   $message[] = add_product_to_cart($conn, $user_id, input($_POST, 'product_name'), input($_POST, 'product_quantity', 1));
 }
 
 // Handle AJAX wishlist requests
 if(isset($_POST['action'])) {
-   if($_POST['action'] == 'add_wishlist') {
-      $product_id = $_POST['product_id'];
-      $product_name = $_POST['product_name'];
-      $product_price = $_POST['product_price'];
-      $product_image = $_POST['product_image'];
-      $product_category = $_POST['product_category'];
-      $discount = isset($_POST['discount']) ? $_POST['discount'] : 0;
-      
-      $check_wishlist = mysqli_query($conn, "SELECT * FROM `wishlist` WHERE user_id = '$user_id' AND product_id = '$product_id'");
-      
-      if(mysqli_num_rows($check_wishlist) > 0) {
+   $action = input($_POST, 'action');
+   $product_id = (int)input($_POST, 'product_id');
+
+   if($action == 'add_wishlist') {
+      $product = mysqli_fetch_assoc(db_query($conn, "SELECT * FROM `products` WHERE id = ?", [$product_id]));
+      $existing = db_query($conn, "SELECT id FROM `wishlist` WHERE user_id = ? AND product_id = ?", [$user_id, $product_id]);
+
+      if(!$product) {
+         echo json_encode(['status' => 'error', 'message' => 'Product not found']);
+      } elseif(mysqli_num_rows($existing) > 0) {
          echo json_encode(['status' => 'exists', 'message' => 'Already in wishlist']);
       } else {
-         $add_wishlist = mysqli_query($conn, "INSERT INTO `wishlist`(user_id, product_id, product_name, price, discount, image, category) VALUES('$user_id', '$product_id', '$product_name', '$product_price', '$discount', '$product_image', '$product_category')");
-         if($add_wishlist) {
-            echo json_encode(['status' => 'success', 'message' => 'Added to wishlist']);
-         } else {
-            echo json_encode(['status' => 'error', 'message' => 'Error adding to wishlist']);
-         }
+         db_query($conn, "INSERT INTO `wishlist`(user_id, product_id, product_name, price, discount, image, category) VALUES(?, ?, ?, ?, ?, ?, ?)",
+            [$user_id, $product_id, $product['name'], sale_price($product), (int)($product['discount'] ?? 0), $product['image'], $product['category']]);
+         echo json_encode(['status' => 'success', 'message' => 'Added to wishlist']);
       }
       exit;
-   } elseif($_POST['action'] == 'remove_wishlist') {
-      $product_id = $_POST['product_id'];
-      $remove = mysqli_query($conn, "DELETE FROM `wishlist` WHERE user_id = '$user_id' AND product_id = '$product_id'");
-      if($remove) {
-         echo json_encode(['status' => 'success', 'message' => 'Removed from wishlist']);
-      } else {
-         echo json_encode(['status' => 'error', 'message' => 'Error removing from wishlist']);
-      }
+   } elseif($action == 'remove_wishlist') {
+      db_query($conn, "DELETE FROM `wishlist` WHERE user_id = ? AND product_id = ?", [$user_id, $product_id]);
+      echo json_encode(['status' => 'success', 'message' => 'Removed from wishlist']);
       exit;
-   } elseif($_POST['action'] == 'check_wishlist') {
-      $product_id = $_POST['product_id'];
-      $check = mysqli_query($conn, "SELECT * FROM `wishlist` WHERE user_id = '$user_id' AND product_id = '$product_id'");
-      if(mysqli_num_rows($check) > 0) {
-         echo json_encode(['in_wishlist' => true]);
-      } else {
-         echo json_encode(['in_wishlist' => false]);
-      }
+   } elseif($action == 'check_wishlist') {
+      $check = db_query($conn, "SELECT id FROM `wishlist` WHERE user_id = ? AND product_id = ?", [$user_id, $product_id]);
+      echo json_encode(['in_wishlist' => mysqli_num_rows($check) > 0]);
       exit;
    }
 }
 
-$selected_category = isset($_GET['category']) ? mysqli_real_escape_string($conn, $_GET['category']) : '';
+$selected_category = input($_GET, 'category');
+$category_sql = mysqli_real_escape_string($conn, $selected_category);
 
 $sort_by = isset($_GET['sort']) ? $_GET['sort'] : 'default';
 
@@ -479,7 +448,7 @@ if(isset($message)){
             $active = ($selected_category == $cat['category']) ? 'active' : '';
             $icon = isset($category_icons[$cat['category']]) ? $category_icons[$cat['category']] : 'fa-bookmark';
             echo '<a href="shop.php?category='.urlencode($cat['category']).'" class="category-btn '.$active.'">
-                     <i class="fas '.$icon.'"></i> '.$cat['category'].'
+                     <i class="fas '.$icon.'"></i> '.e($cat['category']).'
                   </a>';
          }
       ?>
@@ -517,7 +486,7 @@ if(isset($message)){
 function handleSort() {
    const sortSelect = document.getElementById('sort-select');
    const sortValue = sortSelect.value;
-   const category = '<?php echo addslashes($selected_category); ?>';
+   const category = <?php echo json_encode($selected_category, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
    const discount = document.getElementById('discount-select')?.value || 'all';
    
    let url = 'shop.php';
@@ -543,7 +512,7 @@ function handleSort() {
 function handleDiscount() {
    const discountSelect = document.getElementById('discount-select');
    const discountValue = discountSelect.value;
-   const category = '<?php echo addslashes($selected_category); ?>';
+   const category = <?php echo json_encode($selected_category, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
    const sortValue = document.getElementById('sort-select')?.value || 'default';
    
    let url = 'shop.php';
@@ -572,7 +541,7 @@ function handleDiscount() {
    <h1 class="title">
       <?php 
          if($selected_category) {
-            echo '📚 ' . $selected_category;
+            echo '📚 ' . e($selected_category);
          } else {
             echo '📖 All Books';
          }
@@ -582,7 +551,7 @@ function handleDiscount() {
    <div class="box-container">
       <?php  
          // Build the base query
-         $where_clause = $selected_category ? "WHERE category = '$selected_category'" : "";
+         $where_clause = $selected_category ? "WHERE category = '$category_sql'" : "";
          
          // Add discount filter
          if($discount_filter === 'discounted') {
@@ -634,7 +603,7 @@ function handleDiscount() {
          <form action="" method="post" class="box">
             <div class="book-cover">
                <?php if(!empty($fetch_products['image'])): ?>
-                  <img src="uploaded_img/<?php echo $fetch_products['image']; ?>" alt="<?php echo $fetch_products['name']; ?>">
+                  <img src="uploaded_img/<?php echo e($fetch_products['image']); ?>" alt="<?php echo e($fetch_products['name']); ?>">
                <?php else: ?>
                   <div class="book-placeholder">
                      <i class="fas fa-book-open"></i>
@@ -643,8 +612,8 @@ function handleDiscount() {
                <?php endif; ?>
             </div>
             <div class="product-info">
-               <div class="name"><?php echo $fetch_products['name']; ?></div>
-               <div class="category-tag"><?php echo $fetch_products['category']; ?></div>
+               <div class="name"><?php echo e($fetch_products['name']); ?></div>
+               <div class="category-tag"><?php echo e($fetch_products['category']); ?></div>
                
                <!-- Price and Discount Display -->
                <?php 
@@ -682,16 +651,16 @@ function handleDiscount() {
                <?php endif; ?>
                
                <input type="number" min="1" name="product_quantity" value="1" class="qty">
-               <input type="hidden" name="product_name" value="<?php echo $fetch_products['name']; ?>">
+               <input type="hidden" name="product_name" value="<?php echo e($fetch_products['name']); ?>">
                <input type="hidden" name="product_price" value="<?php echo $discounted_price; ?>">
-               <input type="hidden" name="product_image" value="<?php echo $fetch_products['image']; ?>">
-               <input type="hidden" name="product_id" value="<?php echo $fetch_products['id']; ?>">
-               <input type="hidden" name="product_category" value="<?php echo $fetch_products['category']; ?>">
+               <input type="hidden" name="product_image" value="<?php echo e($fetch_products['image']); ?>">
+               <input type="hidden" name="product_id" value="<?php echo e($fetch_products['id']); ?>">
+               <input type="hidden" name="product_category" value="<?php echo e($fetch_products['category']); ?>">
                <input type="hidden" name="discount" value="<?php echo $discount; ?>">
                
                <div class="btn-group">
                   <input type="submit" value="Add to Cart" name="add_to_cart" class="btn" <?php echo ($stock <= 0) ? 'disabled style="opacity: 0.6; cursor: not-allowed;"' : ''; ?>>
-                  <button type="button" class="wishlist-btn" onclick="toggleWishlist(<?php echo $fetch_products['id']; ?>, '<?php echo addslashes($fetch_products['name']); ?>', <?php echo $discounted_price; ?>, '<?php echo $fetch_products['image']; ?>', '<?php echo $fetch_products['category']; ?>', <?php echo $discount; ?>)" id="wishlist-btn-<?php echo $fetch_products['id']; ?>">
+                  <button type="button" class="wishlist-btn" onclick="toggleWishlist(<?php echo (int)$fetch_products['id']; ?>, <?php echo e(json_encode($fetch_products['name'])); ?>, <?php echo (int)$discounted_price; ?>, <?php echo e(json_encode($fetch_products['image'])); ?>, <?php echo e(json_encode($fetch_products['category'])); ?>, <?php echo (int)$discount; ?>)" id="wishlist-btn-<?php echo e($fetch_products['id']); ?>">
                      <i class="far fa-heart"></i> <span class="wishlist-text">Add to Wishlist</span>
                   </button>
                </div>

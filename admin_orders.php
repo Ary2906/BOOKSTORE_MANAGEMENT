@@ -4,25 +4,20 @@ include 'config.php';
 
 session_start();
 
-$admin_id = $_SESSION['admin_id'];
-
-if(!isset($admin_id)){
-   header('location:login.php');
-}
+$admin_id = require_login('admin_id');
 
 if(isset($_POST['update_order'])){
-
-   $order_update_id = $_POST['order_id'];
-   $update_payment = $_POST['update_payment'];
-   mysqli_query($conn, "UPDATE `orders` SET payment_status = '$update_payment' WHERE id = '$order_update_id'") or die('query failed');
-   $message[] = 'payment status has been updated!';
-
+   $update_payment = input($_POST, 'update_payment');
+   if(in_array($update_payment, ['pending', 'completed'], true)){
+      db_query($conn, "UPDATE `orders` SET payment_status = ? WHERE id = ?", [$update_payment, (int)input($_POST, 'order_id')]);
+      $message[] = 'payment status has been updated!';
+   }
 }
 
 if(isset($_GET['delete'])){
-   $delete_id = $_GET['delete'];
-   mysqli_query($conn, "DELETE FROM `orders` WHERE id = '$delete_id'") or die('query failed');
+   db_query($conn, "DELETE FROM `orders` WHERE id = ?", [(int)input($_GET, 'delete')]);
    header('location:admin_orders.php');
+   exit;
 }
 
 ?>
@@ -57,24 +52,24 @@ if(isset($_GET['delete'])){
          while($fetch_orders = mysqli_fetch_assoc($select_orders)){
       ?>
       <div class="box">
-         <p> user id : <span><?php echo $fetch_orders['user_id']; ?></span> </p>
-         <p> placed on : <span><?php echo $fetch_orders['placed_on']; ?></span> </p>
-         <p> name : <span><?php echo $fetch_orders['name']; ?></span> </p>
-         <p> number : <span><?php echo $fetch_orders['number']; ?></span> </p>
-         <p> email : <span><?php echo $fetch_orders['email']; ?></span> </p>
-         <p> address : <span><?php echo $fetch_orders['address']; ?></span> </p>
-         <p> total products : <span><?php echo $fetch_orders['total_products']; ?></span> </p>
-         <p> total price : <span>Rs.<?php echo $fetch_orders['total_price']; ?>/-</span> </p>
-         <p> payment method : <span><?php echo $fetch_orders['method']; ?></span> </p>
+         <p> user id : <span><?php echo e($fetch_orders['user_id']); ?></span> </p>
+         <p> placed on : <span><?php echo e($fetch_orders['placed_on']); ?></span> </p>
+         <p> name : <span><?php echo e($fetch_orders['name']); ?></span> </p>
+         <p> number : <span><?php echo e($fetch_orders['number']); ?></span> </p>
+         <p> email : <span><?php echo e($fetch_orders['email']); ?></span> </p>
+         <p> address : <span><?php echo e($fetch_orders['address']); ?></span> </p>
+         <p> total products : <span><?php echo e($fetch_orders['total_products']); ?></span> </p>
+         <p> total price : <span>Rs.<?php echo e($fetch_orders['total_price']); ?>/-</span> </p>
+         <p> payment method : <span><?php echo e($fetch_orders['method']); ?></span> </p>
          <form action="" method="post">
-            <input type="hidden" name="order_id" value="<?php echo $fetch_orders['id']; ?>">
+            <input type="hidden" name="order_id" value="<?php echo e($fetch_orders['id']); ?>">
             <select name="update_payment">
-               <option value="" selected disabled><?php echo $fetch_orders['payment_status']; ?></option>
+               <option value="" selected disabled><?php echo e($fetch_orders['payment_status']); ?></option>
                <option value="pending">pending</option>
                <option value="completed">completed</option>
             </select>
             <input type="submit" value="update" name="update_order" class="option-btn">
-            <a href="admin_orders.php?delete=<?php echo $fetch_orders['id']; ?>" onclick="return confirm('delete this order?');" class="delete-btn">delete</a>
+            <a href="admin_orders.php?delete=<?php echo e($fetch_orders['id']); ?>" onclick="return confirm('delete this order?');" class="delete-btn">delete</a>
          </form>
       </div>
       <?php
@@ -100,4 +95,4 @@ if(isset($_GET['delete'])){
 <script src="js/admin_script.js"></script>
 
 </body>
-</html>
+</html>
